@@ -1,6 +1,6 @@
-# Cutefish Plymouth Theme
+# Dot Plymouth Theme
 
-The Cutefish boot splash (Plymouth) and boot menu (GRUB) themes.
+The Dot boot splash (Plymouth) and boot menu (GRUB) themes.
 
 <img src="screenshots/plymouth.png" alt="Boot splash" width="960">
 
