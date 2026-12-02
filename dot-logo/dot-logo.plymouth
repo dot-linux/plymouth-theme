@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Dot Logo
-Description=Simple plymouth theme.
+Description=The Dot logo with a progress bar under it.
 ModuleName=script
 
 [script]
