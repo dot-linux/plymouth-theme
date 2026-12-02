@@ -23,7 +23,7 @@
 
     The Dot splash, as simple as a Mac's: the logo fades in at the centre on black, with a thin
     progress bar under it while the system starts. The images are drawn at twice the
-    size they are shown at (tools/make-assets.py) and scaled to the screen here.
+    sizes they are shown at (tools/make-assets.py); the logo and the bar are never scaled.
 */
 
 Window.SetBackgroundTopColor (0, 0, 0);
@@ -34,7 +34,7 @@ screen.h = Window.GetHeight();
 // The shorter side of the screen sets every size, so a 4K screen gets a bigger splash.
 unit = Math.Min(screen.w, screen.h);
 
-// An image at the size it is shown, from its double-size file.
+// An image at the size it is shown, from its double-size file (the password prompt).
 fun shown (image, width)
   {
     return image.Scale(width, Math.Int(image.GetHeight() * width / image.GetWidth()));
@@ -42,8 +42,23 @@ fun shown (image, width)
 
 //----------------------------------------- Logo --------------------------------
 
-logo.size = Math.Int(unit * 0.16);
-logo.image = Image("logo.png").Scale(logo.size, logo.size);
+// The logo is drawn at these sizes (tools/make-assets.py, SIZES): take the largest that fits
+// in a sixth of the shorter side, so it is never scaled.
+sizes[0] = "96"; sizes[1] = "112"; sizes[2] = "128"; sizes[3] = "144"; sizes[4] = "160";
+sizes[5] = "176"; sizes[6] = "192"; sizes[7] = "224"; sizes[8] = "256"; sizes[9] = "288";
+sizes[10] = "320"; sizes[11] = "384";
+pixels[0] = 96; pixels[1] = 112; pixels[2] = 128; pixels[3] = 144; pixels[4] = 160;
+pixels[5] = 176; pixels[6] = 192; pixels[7] = 224; pixels[8] = 256; pixels[9] = 288;
+pixels[10] = 320; pixels[11] = 384;
+chosen = 0;
+for (index = 0; index < 12; index++)
+  {
+    if (pixels[index] <= unit * 0.16)
+      chosen = index;
+  }
+
+logo.image = Image("logo-" + sizes[chosen] + ".png");
+logo.size = logo.image.GetWidth();
 logo.sprite = Sprite(logo.image);
 logo.x = Math.Int(screen.w / 2 - logo.size / 2);
 logo.y = Math.Int(screen.h / 2 - logo.size / 2 - unit * 0.03);
@@ -53,13 +68,14 @@ logo.opacity = 0;
 
 //----------------------------------------- Progress bar --------------------------------
 
-bar.w = Math.Int(logo.size * 1.1);
-bar.h = Math.Max(4, Math.Int(unit / 270));
+bar.track_image = Image("track-" + sizes[chosen] + ".png");
+bar.fill_image = Image("fill-" + sizes[chosen] + ".png");
+bar.w = bar.track_image.GetWidth();
+bar.h = bar.track_image.GetHeight();
 bar.x = Math.Int(screen.w / 2 - bar.w / 2);
-bar.y = Math.Int(logo.y + logo.size + unit * 0.07);
-bar.track = Sprite(Image("progress-track.png").Scale(bar.w, bar.h));
+bar.y = Math.Int(logo.y + logo.size + logo.size * 0.4);
+bar.track = Sprite(bar.track_image);
 bar.track.SetPosition(bar.x, bar.y, 10);
-bar.fill_image = Image("progress-fill.png");
 bar.fill = Sprite();
 bar.fill.SetPosition(bar.x, bar.y, 11);
 bar.shown_width = 0;
@@ -77,7 +93,10 @@ fun progress_callback (duration, progress)
     // The fill grows only; a width under its height would bend its round ends.
     if (width >= global.bar.h && width > global.bar.shown_width)
       {
-        global.bar.fill.SetImage(global.bar.fill_image.Scale(width, global.bar.h));
+        if (width >= global.bar.w)
+          global.bar.fill.SetImage(global.bar.fill_image);
+        else
+          global.bar.fill.SetImage(global.bar.fill_image.Scale(width, global.bar.h));
         global.bar.shown_width = width;
       }
   }
@@ -208,8 +227,19 @@ Plymouth.SetDisplayPasswordFunction(display_password_callback);
 
 //----------------------------------------- Quit --------------------------------
 
+// The splash stays on screen while the login screen starts (plymouth quit --retain-splash):
+// that last frame shows the bar full and the logo whole, as a Mac does when it is done.
 fun quit_callback ()
 {
+  if (global.bar.visible && global.status != "password")
+    {
+      global.bar.fill.SetImage(global.bar.fill_image);
+      global.bar.shown_width = global.bar.w;
+      global.bar.track.SetOpacity(1);
+      global.bar.fill.SetOpacity(1);
+    }
+  global.logo.opacity = 1;
+  global.logo.sprite.SetOpacity(1);
 }
 
 Plymouth.SetQuitFunction(quit_callback);

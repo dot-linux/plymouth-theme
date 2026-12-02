@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Draws the images of the Dot boot splash (dot-logo) with the standard library only.
 
-    tools/make-assets.py DOT-LOGO-WHITE.SVG [OUT_DIR]     # OUT_DIR defaults to dot-logo/
+    tools/make-assets.py DOT-ICON-WHITE.SVG [OUT_DIR]     # OUT_DIR defaults to dot-logo/
 
-DOT-LOGO-WHITE.SVG is the white halftone ring of the Dot logo (`branding/logo/dot-logo-white.svg`
-in the `dot` repository). Every image is drawn at twice the size it is shown at; the script of the
-theme scales it to the screen.
+DOT-ICON-WHITE.SVG is the white icon variant of the Dot logo (`branding/logo/dot-icon-white.svg`
+in the `dot` repository): seven rings of big dots, which stay clean at the size of a splash. The
+full halftone ring has dots too small for that and turns into noise when it is scaled down.
 
-  logo.png             512 x 512  the logo
-  progress-track.png   400 x 8    the empty boot progress bar
-  progress-fill.png    400 x 8    its filled part
+The logo and the progress bar are drawn at every size the splash may show them at, so the script
+picks one and never scales them (scaling is what blurred the first version):
+
+  logo-N.png           N x N        the logo, for N in SIZES
+  track-N.png          the empty progress bar that goes with logo-N.png
+  fill-N.png           its filled part (the only image the script stretches, horizontally)
+The disk password prompt is drawn at twice its size and scaled down by the script:
+
   box.png              580 x 156  the panel of the disk password prompt
   entry.png            400 x 60   the field inside it
   bullet.png           14 x 14    one typed character
@@ -23,6 +28,14 @@ import sys
 import zlib
 
 SS = 4  # samples per pixel along each axis
+
+# Logo sizes in pixels; the script holds the same list.
+SIZES = (96, 112, 128, 144, 160, 176, 192, 224, 256, 288, 320, 384)
+
+
+def bar_size(logo_size):
+    """The progress bar under a logo of that size: as wide as the logo and a tenth, a few pixels high."""
+    return round(logo_size * 1.1), max(4, round(logo_size / 32))
 
 
 class Canvas:
@@ -149,18 +162,23 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dot-logo")
-    logo(sys.argv[1], os.path.join(out, "logo.png"))
-    bar(os.path.join(out, "progress-track.png"), 0.16)
-    bar(os.path.join(out, "progress-fill.png"), 0.92)
+    for old in ("logo.png", "progress-track.png", "progress-fill.png"):
+        if os.path.exists(os.path.join(out, old)):
+            os.remove(os.path.join(out, old))
+    for size in SIZES:
+        logo(sys.argv[1], os.path.join(out, f"logo-{size}.png"), size)
+        w, h = bar_size(size)
+        bar(os.path.join(out, f"track-{size}.png"), 0.22, w, h)
+        bar(os.path.join(out, f"fill-{size}.png"), 0.95, w, h)
     box(os.path.join(out, "box.png"))
     entry(os.path.join(out, "entry.png"))
     bullet(os.path.join(out, "bullet.png"))
     lock(os.path.join(out, "lock.png"))
+    total = 0
     for name in sorted(os.listdir(out)):
         if name.endswith(".png"):
-            p = os.path.join(out, name)
-            w, h = struct.unpack(">II", open(p, "rb").read(24)[16:24])
-            print(f"{name:20} {w:4} x {h:<4} {os.path.getsize(p):7} bytes")
+            total += os.path.getsize(os.path.join(out, name))
+    print(f"{len([n for n in os.listdir(out) if n.endswith('.png')])} images, {total} bytes")
 
 
 if __name__ == "__main__":
