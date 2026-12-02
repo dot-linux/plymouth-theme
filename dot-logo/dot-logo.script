@@ -85,20 +85,34 @@ bar.visible = (mode == "boot" || mode == "updates" || mode == "system-upgrade" |
 bar.track.SetOpacity(0);
 bar.fill.SetOpacity(0);
 
+// The bar moves towards the furthest progress it was told, a little each frame, so it
+// never jumps and always ends full.
+bar.target = 0;
+bar.current = 0;
+
+fun set_target (progress)
+  {
+    progress = Math.Clamp(progress, 0, 1);
+    if (progress > global.bar.target)
+      global.bar.target = progress;
+  }
+
+fun draw_bar ()
+  {
+    width = Math.Int(global.bar.w * global.bar.current);
+    // A width under its height would bend the round ends.
+    if (width < global.bar.h || width == global.bar.shown_width)
+      return;
+    if (width >= global.bar.w)
+      global.bar.fill.SetImage(global.bar.fill_image);
+    else
+      global.bar.fill.SetImage(global.bar.fill_image.Scale(width, global.bar.h));
+    global.bar.shown_width = width;
+  }
+
 fun progress_callback (duration, progress)
   {
-    if (!global.bar.visible || global.status == "password")
-      return;
-    width = Math.Int(global.bar.w * Math.Clamp(progress, 0, 1));
-    // The fill grows only; a width under its height would bend its round ends.
-    if (width >= global.bar.h && width > global.bar.shown_width)
-      {
-        if (width >= global.bar.w)
-          global.bar.fill.SetImage(global.bar.fill_image);
-        else
-          global.bar.fill.SetImage(global.bar.fill_image.Scale(width, global.bar.h));
-        global.bar.shown_width = width;
-      }
+    set_target(progress);
   }
 
 Plymouth.SetBootProgressFunction(progress_callback);
@@ -106,12 +120,22 @@ Plymouth.SetBootProgressFunction(progress_callback);
 // While updates are installed at a restart, the bar shows how far they are (0 to 100).
 fun system_update_callback (percent)
   {
-    progress_callback(0, percent / 100);
+    set_target(percent / 100);
   }
 
 Plymouth.SetSystemUpdateFunction(system_update_callback);
 
-//----------------------------------------- Fade in --------------------------------
+// The display manager says the system is up just before it takes the screen
+// (plymouth update --status=dot-boot-done): the bar runs to the end.
+fun update_status_callback (status)
+  {
+    if (status == "dot-boot-done")
+      set_target(1);
+  }
+
+Plymouth.SetUpdateStatusFunction(update_status_callback);
+
+//----------------------------------------- Each frame --------------------------------
 
 fun refresh ()
   {
@@ -124,6 +148,12 @@ fun refresh ()
             global.bar.track.SetOpacity(global.logo.opacity);
             global.bar.fill.SetOpacity(global.logo.opacity);
           }
+      }
+    if (global.bar.visible && global.status != "password" && global.bar.current < global.bar.target)
+      {
+        step = Math.Max(0.015, (global.bar.target - global.bar.current) * 0.18);
+        global.bar.current = Math.Min(global.bar.target, global.bar.current + step);
+        draw_bar();
       }
   }
 
@@ -233,8 +263,9 @@ fun quit_callback ()
 {
   if (global.bar.visible && global.status != "password")
     {
-      global.bar.fill.SetImage(global.bar.fill_image);
-      global.bar.shown_width = global.bar.w;
+      global.bar.current = 1;
+      global.bar.target = 1;
+      draw_bar();
       global.bar.track.SetOpacity(1);
       global.bar.fill.SetOpacity(1);
     }
